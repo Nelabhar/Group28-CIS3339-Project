@@ -33,7 +33,7 @@ the ignored local `.env` or provide them through the host's environment.
 
 | Variable | Purpose |
 | --- | --- |
-| `MONGO_URL` | Required MongoDB connection string with an explicit application database. For local development use `mongodb://127.0.0.1:27017/cis3339_group28`. |
+| `MONGO_URL` | Required MongoDB connection string with an explicit application database. The local example selects the `cis3339_group28` database. |
 | `PORT` | API port, defaulting to `3000`. |
 | `ORG_ID` | Required 24-character ObjectId for the organization served by this instance. Login looks up accounts in this organization. |
 | `JWT_SECRET` | Required signing secret. Use a long, random value and keep it in local configuration or the host environment. |
@@ -60,6 +60,68 @@ dependencies from the frontend directory, and run `npm run dev` there.
 If opening the frontend at `http://127.0.0.1:5173`, set `CORS_ORIGIN` to
 that exact origin and restart the API. A browser origin using `localhost`
 and one using `127.0.0.1` are distinct.
+
+## MongoDB Atlas setup
+
+Use the dedicated `cis3339_group28` application database. Configure an Atlas
+database user with `readWrite` scoped to that database. The initializer needs
+to create collections and indexes and insert missing records. The app uses
+the same database identity for its resource reads and writes. Atlas database
+credentials are separate from the application's editor and viewer logins.
+The prepared connection was verified to have only the database-scoped
+`readWrite` role. [Atlas database-user setup](https://www.mongodb.com/docs/atlas/security-add-mongodb-users/)
+
+In Atlas, go to **Database & Network Access → IP Access List**. Allow the
+public egress IP or approved CIDR range of the machine that runs Express.
+For a local grading run this is the professor's machine or its network
+gateway. For a hosted backend this is the host's egress address. Confirm
+outbound TCP access to the Atlas members on port 27017. The team verified
+its own connection. Access from the professor's network has not been
+tested. [Atlas IP access list](https://www.mongodb.com/docs/atlas/security/ip-access-list/)
+
+### Temporary grading IP access
+
+| Setting | Value |
+| --- | --- |
+| IP access range | `0.0.0.0/0` |
+| Access type and duration | Temporary, one week |
+| Activation date | December 5, 2026 |
+| Expected automatic expiration | December 12, 2026 |
+| Purpose | Instructor grading and team access |
+
+While the entry is active, Atlas accepts connection attempts from any
+public IPv4 address. A connection still requires valid database
+credentials. The application database user has `readWrite` permissions
+restricted to `cis3339_group28`. The exact expiration time is governed by
+the Atlas dashboard. When the entry expires, the database and its stored
+records remain in place.
+
+For a connection timeout, check **Database & Network Access → IP Access
+List** and confirm that an active entry covers the backend machine's public
+egress IP. If the grading entry expired, the project administrator can
+renew access or create a temporary entry for the grading IP. Wait for
+Atlas to show it as active, run `npm.cmd start` again, and verify
+`GET /health` returns HTTP 200 with `"db":"connected"`. Restoring network
+access does not require rerunning `db:init`.
+[Atlas IP access list](https://www.mongodb.com/docs/atlas/security/ip-access-list/)
+
+Copy the URI from Atlas **Connect → Drivers** into the ignored backend
+`.env` as plain text. Select the `cis3339_group28` database and preserve the
+Atlas-generated connection options. URI-encode any reserved characters in
+the database password. If the resolver refuses the SRV lookup
+(`querySrv ECONNREFUSED`), obtain the standard, non-SRV driver URI from
+Atlas using the standard or legacy URI option. Retain TLS, the replica-set
+name, and the authentication source. The standard URI worked here with
+default Windows DNS and normal backend startup. [Atlas connection troubleshooting](https://www.mongodb.com/docs/atlas/troubleshoot-connection/)
+
+The prepared Atlas grading database is already initialized. Start it with
+`npm.cmd start` using the submitted backend `.env`. On a fresh, authorized
+database, verify the database target and `ORG_ID`, then run
+`npm.cmd run db:init` before starting the API. The command is repeatable and
+preserves existing records. Submit only the prepared backend and frontend
+environment files privately through the instructor-approved Canvas process.
+The [grader runbook](../../README.md#atlas-grading-runbook) includes the
+frontend install, build, and run commands.
 
 ### Repeatable initialization
 

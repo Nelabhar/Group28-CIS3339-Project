@@ -23,9 +23,9 @@ below use PowerShell and `npm.cmd`. Use `npm` on other platforms.
 ### 1. Start MongoDB
 
 Start the MongoDB Community Server service and confirm it listens at
-`127.0.0.1:27017`. Use a dedicated database for this project. The backend example
-targets `mongodb://127.0.0.1:27017/cis3339_group28`. Initialization creates the
-collections and account index, with no manual collection setup.
+`127.0.0.1:27017`. Use a dedicated database for this project. The backend
+environment example selects the local `cis3339_group28` database.
+Initialization creates the collections and account index.
 
 ### 2. Install and initialize the backend
 
@@ -139,6 +139,94 @@ on that host. Record the actual host configuration and URLs for submission.
 The project requires a production-build demo and allows it to be served
 locally if the instructor does not require public deployment.
 
+## Atlas grading runbook
+
+The prepared grading database is `cis3339_group28` on MongoDB Atlas. The
+backend connects to Atlas, and the browser connects to the local backend API.
+The [backend Atlas setup guide](CIS3339_Group28/backend/README.md#mongodb-atlas-setup)
+covers database permissions, network access, and the verified standard
+(non-SRV) URI workaround.
+
+Provide the prepared backend and frontend environment files privately through
+the instructor-approved Canvas submission. Place each file at `.env` in its
+respective application directory. The backend file contains the dedicated
+Atlas configuration and signing secret. The frontend file supplies
+`VITE_ROOT_API` for local backend access at `http://localhost:3000`. Keep
+both files ignored by Git. The assignment text asks for committed grading
+configuration, so confirm that private Canvas delivery meets the instructor's
+submission instructions.
+
+### Run the prepared application
+
+1. From the repository root, open a backend terminal. Install and start the
+   backend with the submitted backend environment file in place:
+
+   ```powershell
+   Set-Location .\CIS3339_Group28\backend
+   npm.cmd install
+   npm.cmd start
+   ```
+
+   Open `http://localhost:3000/health` and expect HTTP 200 with
+   `{"status":"ok","db":"connected"}`. The shared Atlas grading database is
+   already initialized. For an authorized fresh database, run
+   `npm.cmd run db:init` from the backend directory with its intended database
+   and organization configured, then start the API.
+
+2. From the repository root, open a second terminal. Install, build, and
+   preview the frontend with the submitted frontend environment file in place:
+
+   ```powershell
+   Set-Location .\CIS3339_Group28\frontend
+   npm.cmd install
+   npm.cmd run build
+   npm.cmd run serve -- --host 127.0.0.1 --port 5173 --strictPort
+   ```
+
+   Open `http://127.0.0.1:5173/login` and sign in with either documented
+   demo account. For development, use
+   `npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort` in place of
+   the build and preview commands. The prepared backend CORS configuration
+   allows the exact `http://127.0.0.1:5173` browser origin.
+
+### Verification and network limits
+
+From the team's verification machine, normal backend startup, health, and
+both demo logins passed against Atlas. Both the development server and the
+local production preview displayed the organization, dashboard, and
+client, event, and service lists from Atlas. Both roles could read the
+data, and viewer mutation attempts were denied. The production build passed.
+The final grading check confirmed that the prepared database still has
+1 organization, 2 users, 5 clients, 3 services, 4 events, and 8 attendee
+references.
+Current frontend session, error handling, and table limitations are listed
+below.
+
+### Temporary grading network access
+
+The Atlas IP access list has a **temporary, one-week** entry for
+`0.0.0.0/0`, activated **December 5, 2026** for instructor grading and team
+access. While the entry is active, connections may come from any public
+IPv4 address. Valid database credentials are still required. The
+application database user has `readWrite` permissions restricted to
+`cis3339_group28`.
+
+The entry is expected to expire automatically on **December 12, 2026**.
+The Atlas dashboard governs the exact expiration time. Expiration ends
+network access through that entry and leaves the database and its records
+intact. The project administrator can renew access if grading needs more
+time. The professor's network was outside the team's verification. Public
+web hosting also remains unverified.
+
+If the backend times out connecting to Atlas, ask the project administrator
+to check **Database & Network Access → IP Access List** for an active entry
+covering the backend machine's public egress IP. If the grading entry has
+expired, the administrator can renew access or add a temporary entry for
+the grading IP. Once Atlas shows the entry as active, restart the backend
+and check `/health` for HTTP 200 and `"db":"connected"`. The existing
+database needs no reinitialization after network access is restored.
+[Atlas IP access list](https://www.mongodb.com/docs/atlas/security/ip-access-list/)
+
 ## Implemented backend requirements and tests
 
 | Requirement | Implementation |
@@ -169,12 +257,9 @@ for endpoint behavior and integration details.
 - **Frontend:** F2-F4 remain open. Centralized API error handling, shared
   tables, session restoration, editor route checks, and dashboard clearing on
   logout require teammate work. The backend still denies unauthorized writes.
-- **Grading configuration:** Only environment examples are tracked. The
-  assignment requests committed backend and frontend grading environment files.
-  Confirm the instructor-approved delivery process and supply a dedicated
-  grading database, signing secret, frontend API URL, exact CORS origin, and
-  required demo accounts. Keep real credentials out of the README, PDF,
-  screenshots, and video.
+- **Grading configuration:** Only environment examples are tracked. Follow the
+  private Canvas handoff in the [grading runbook](#atlas-grading-runbook).
+  Keep real credentials out of the README, PDF, screenshots, and video.
 - **Submission:** Confirm the repository link, technical PDF, AI-use appendix,
   10-15 minute video, peer evaluation, and public URLs if required in Canvas.
   The video needs the initialization command, both roles, a denied viewer
