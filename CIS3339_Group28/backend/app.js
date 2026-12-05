@@ -3,6 +3,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const morgan = require('morgan');
 const cors = require('cors');
+const { notFound, handleError } = require('./middleware/errors');
 
 const app = express();
 const allowedOrigin = process.env.CORS_ORIGIN || 'http://localhost:5173';
@@ -11,20 +12,19 @@ app.use(cors({ origin: (origin, done) => done(null, origin === allowedOrigin) })
 app.use(express.json());
 app.use(morgan('dev'));
 
+app.get('/health', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ status: 'ok', db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected' });
+});
+
 app.use('/clients', require('./routes/clients'));
 app.use('/events', require('./routes/events'));
 app.use('/org', require('./routes/org'));
 app.use('/services', require('./routes/services'));
 app.use('/users', require('./routes/users'));
 
-app.use((err, req, res, next) => {
-  if (res.headersSent) return next(err);
-  if (err.name === 'CastError' || err.name === 'ValidationError') {
-    return res.status(400).send('Invalid resource data');
-  }
-  const status = err.statusCode || 500;
-  res.status(status).send(status >= 500 ? 'Server error' : 'Invalid request');
-});
+app.use(notFound);
+app.use(handleError);
 
 if (require.main === module) {
   const port = process.env.PORT || 3000;

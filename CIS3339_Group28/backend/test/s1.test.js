@@ -107,7 +107,7 @@ test('unknown username and wrong password have the same API response', async () 
   for (const [name, candidate] of [['unknown', password], ['viewer', 'incorrect']]) {
     const result = await login(name, candidate);
     assert.equal(result.status, 400);
-    assert.deepEqual(await result.json(), { message: 'Invalid username or password' });
+    assert.deepEqual(await result.json(), { error: 'Invalid username or password' });
   }
 });
 

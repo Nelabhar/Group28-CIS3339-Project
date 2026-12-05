@@ -25,7 +25,7 @@ and one using `127.0.0.1` are distinct.
 
 - `POST /users/login` still returns `{ token }` on success. The HS256 JWT
   includes `name`, `role`, `orgId`, and expiry. Incorrect usernames and
-  passwords both return HTTP 400 and `{ "message": "Invalid username or password" }`.
+  passwords both return HTTP 400 and `{ "error": "Invalid username or password" }`.
 - Send `Authorization: Bearer <token>` on all client, event, and service
   requests, including `GET /clients/byzip` and `GET /events/attendance`. Both
   roles can read. Mutations require the editor role. Missing, invalid, expired,
@@ -46,13 +46,56 @@ and one using `127.0.0.1` are distinct.
 - CORS controls browser access to responses. API authentication and role
   checks apply independently of the browser's Origin header.
 
+## B2 errors and health
+
+API errors return a JSON object with one human-readable `error` field.
+For example, an authenticated request for a nonexistent client returns
+HTTP 404 and `{ "error": "Client not found" }`. Unexpected failures return
+HTTP 500 and `{ "error": "Internal server error" }`. Error responses do not
+include stack traces, request bodies, or database internals.
+
+| HTTP status | Use |
+| --- | --- |
+| `400` | Invalid input, including malformed JSON, bad ObjectIds, missing required fields, and incorrect login credentials. |
+| `401` | Missing, invalid, or expired bearer token on a protected route. |
+| `403` | The authenticated role cannot perform the requested operation. |
+| `404` | Unknown endpoint or resource unavailable to the caller. |
+| `406` | The existing client deletion rule rejects deletion while the client is registered for an event. |
+| `413` / `415` | Request body too large or unsupported encoding or character set. |
+| `500` | An unexpected server failure. |
+
+Frontend API helpers should read `error.response?.data?.error` before showing
+a toast or inline message. In particular, the login helper currently reads
+`response.data.message` on HTTP 400. Helpers that throw `response.data` should
+extract the `error` string so the UI receives a message instead of an object.
+The login success body and other existing success responses are unchanged.
+
+`GET /health` is public. It returns HTTP 200 with
+`{ "status": "ok", "db": "connected" }` while Mongoose is connected, or the
+same shape with `"db": "disconnected"` when the HTTP server is running
+without a database connection. This checks Mongoose connection state.
+The normal startup command still waits for the initial MongoDB connection
+before opening the HTTP port.
+
 ## Verify locally
 
 With MongoDB listening at `127.0.0.1:27017`, run `npm test` in this directory.
 The S1 suite creates and drops a randomly named
 `cis3339_group28_s1_*` test database, uses two organization fixtures, and
-starts the Express app on an ephemeral loopback port. It never uses
+starts the Express app on an ephemeral loopback port. The B2 suite uses
+a separate randomly named `cis3339_group28_b2_*` database. Neither suite uses
 `MONGO_URL` from the development environment.
+
+With the backend running on port 3000:
+
+```powershell
+curl.exe -i http://localhost:3000/health
+curl.exe -i http://localhost:3000/clients
+curl.exe -i http://localhost:3000/unknown
+```
+
+Expect HTTP 200, 401, and 404, respectively. The latter two should return
+the JSON error envelope.
 
 For a manual check, start the API and Vite with the configured frontend
 origin. Log in as the viewer and confirm list/detail requests succeed. In an
@@ -65,6 +108,7 @@ checks.
 ## Template API reference
 
 The inherited Postman collection documents the original endpoints. Use the
-S1 contract above for authentication, CORS, and organization scoping.
+contracts above for current authentication, CORS, organization scoping,
+errors, and health.
 
 <https://documenter.getpostman.com/view/25012176/2s9Y5Zv1xz>

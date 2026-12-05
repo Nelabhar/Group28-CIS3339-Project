@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { HttpError } = require('../middleware/errors');
 
 const TOKEN_ALGORITHM = 'HS256';
 const ROLES = ['editor', 'viewer'];
@@ -20,13 +21,13 @@ function requireAuth(req, res, next) {
       // Invalid signatures and expired tokens receive the same response.
     }
   }
-  return res.status(401).json({ message: 'Authentication required' });
+  return next(new HttpError(401, 'Authentication required'));
 }
 
 function requireRole(role) {
   return (req, res, next) => {
-    if (!req.user) return res.status(401).json({ message: 'Authentication required' });
-    if (req.user.role !== role) return res.status(403).json({ message: 'Forbidden' });
+    if (!req.user) return next(new HttpError(401, 'Authentication required'));
+    if (req.user.role !== role) return next(new HttpError(403, 'Forbidden'));
     next();
   };
 }
