@@ -26,8 +26,9 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ message: 'Invalid username or password' });
     }
 
+    // username is sent as the display name (the users collection has no "name" field)
     const payload = {
-      name: user.name,
+      name: user.username,
       role: user.role
     };
 
