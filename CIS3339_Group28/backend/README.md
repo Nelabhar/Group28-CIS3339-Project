@@ -46,6 +46,43 @@ and one using `127.0.0.1` are distinct.
 - CORS controls browser access to responses. API authentication and role
   checks apply independently of the browser's Origin header.
 
+## B1 event registration
+
+Use `PUT /events/register?event=<eventId>&client=<clientId>` and
+`PUT /events/deregister?event=<eventId>&client=<clientId>` with an editor
+bearer token. Both IDs must be 24-character hexadecimal MongoDB ObjectIds.
+Invalid IDs return 400. A missing client or event, or one outside the
+authenticated organization, returns 404. The B2 error envelope applies.
+
+| Outcome | HTTP status | JSON response |
+| --- | --- | --- |
+| New registration or successful removal | `200` | `{ "eventId": "...", "clientId": "..." }` |
+| Client already registered | `200` | `{ "message": "Already registered" }` |
+| Client already absent | `200` | `{ "message": "Not registered" }` |
+
+The paths, methods, and query parameters are unchanged. Axios callers can
+refresh the event and client lists after any 200 response. For toasts use
+`response.message` when present and a local success string for a returned
+link. In particular, `clientdetails.vue` currently passes deregistration's
+response directly to the toast and now receives an object. Read B2 failures
+from `error.response?.data?.error`.
+
+The attendee array lives on the event. Registration uses atomic
+`$addToSet`, and deregistration uses atomic `$pull`. Each response is
+based on the event's pre-update attendee array from that same write.
+Creating an event with an attendee list validates client membership and
+deduplicates IDs. Updating an event does not rewrite attendance.
+Deregistration also removes any older duplicate copies of the same link.
+
+Editors in an organization listed on a shared client can register that
+client for their own events. Client deletion is blocked while the client
+is registered in an event in its organization, and event deletion checks
+for an empty attendee array in the same event-document operation.
+Checking client membership or existing attendance still involves two
+collections. A concurrent client deletion can race with an attendance
+write or event creation on a standalone MongoDB server. These changes do
+not migrate older attendee arrays or add cross-collection transactions.
+
 ## B2 errors and health
 
 API errors return a JSON object with one human-readable `error` field.
@@ -83,8 +120,9 @@ With MongoDB listening at `127.0.0.1:27017`, run `npm test` in this directory.
 The S1 suite creates and drops a randomly named
 `cis3339_group28_s1_*` test database, uses two organization fixtures, and
 starts the Express app on an ephemeral loopback port. The B2 suite uses
-a separate randomly named `cis3339_group28_b2_*` database. Neither suite uses
-`MONGO_URL` from the development environment.
+a separate randomly named `cis3339_group28_b2_*` database, and the B1 suite
+uses `cis3339_group28_b1_*`. None of the suites use `MONGO_URL` from the
+development environment.
 
 With the backend running on port 3000:
 

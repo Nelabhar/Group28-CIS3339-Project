@@ -38,12 +38,18 @@ async function sendEvents(query, req, res) {
   res.json(await visibleEvents(await events.find(withOrg(query, req)).sort({ date: -1 }).lean(), req));
 }
 
-async function validReferences(ids, model, req, membershipField) {
+function distinctReferences(ids) {
   if (!Array.isArray(ids) || !ids.every(isObjectId)) {
     throw new HttpError(400, 'Resource references must be an array of MongoDB ObjectIds');
   }
-  const distinct = [...new Set(ids.map(id => id.toLowerCase()))];
-  return (await model.countDocuments(withOrg({ _id: { $in: distinct } }, req, membershipField))) === distinct.length;
+  return [...new Set(ids.map(id => id.toLowerCase()))];
+}
+
+async function checkServices(data, req) {
+  if (!Object.hasOwn(data, 'services')) return;
+  const ids = distinctReferences(data.services);
+  const count = await services.countDocuments(withOrg({ _id: { $in: ids } }, req));
+  if (count !== ids.length) throw new HttpError(404, 'Service not found');
 }
 
 router.get('/', requireAuth, route(async (req, res) => {
@@ -95,12 +101,12 @@ router.get('/attendance', requireAuth, route(async (req, res) => {
 
 router.post('/', requireAuth, editor, requireObjectBody, route(async (req, res) => {
   const data = eventFields(req.body);
-  if ('services' in data && !(await validReferences(data.services, services, req))) {
-    throw new HttpError(404, 'Service not found');
-  }
+  await checkServices(data, req);
   if (Object.hasOwn(req.body, 'attendees')) {
-    if (!(await validReferences(req.body.attendees, clients, req, 'orgs'))) throw new HttpError(404, 'Client not found');
-    data.attendees = req.body.attendees;
+    const attendees = distinctReferences(req.body.attendees);
+    const count = await clients.countDocuments(withOrg({ _id: { $in: attendees } }, req, 'orgs'));
+    if (count !== attendees.length) throw new HttpError(404, 'Client not found');
+    data.attendees = attendees;
   }
   await events.create(withOrg(data, req));
   res.status(200).send('New event created successfully');
@@ -108,9 +114,7 @@ router.post('/', requireAuth, editor, requireObjectBody, route(async (req, res) 
 
 router.put('/update/:id', requireAuth, editor, requireObjectId, requireObjectBody, route(async (req, res) => {
   const data = eventFields(req.body);
-  if ('services' in data && !(await validReferences(data.services, services, req))) {
-    throw new HttpError(404, 'Service not found');
-  }
+  await checkServices(data, req);
   // The frontend sends the entire event. Attendance changes go through registration routes.
   const event = await events.findOneAndUpdate(
     withOrg({ _id: req.params.id }, req), updateFields(data), { runValidators: true }
@@ -131,12 +135,14 @@ async function changeAttendance(req, res, register) {
   const filter = withOrg({ _id: event }, req);
   const clientId = new Types.ObjectId(client);
   const update = register ? { $addToSet: { attendees: clientId } } : { $pull: { attendees: clientId } };
-  const prior = await events.findOneAndUpdate(filter, update).select('attendees');
+  // The atomic operation returns the state just before this request's write.
+  const prior = await events.findOneAndUpdate(filter, update, { returnDocument: 'before' })
+    .select('attendees').lean();
   if (!prior) throw new HttpError(404, 'Event or client not found');
-  if (register && (prior.attendees ?? []).some(id => String(id) === String(clientId))) {
-    throw new HttpError(400, 'Client already added to event');
-  }
-  res.send(register ? 'Client added to event' : 'Client deregistered with event');
+  const wasRegistered = (prior.attendees ?? []).some(id => String(id) === String(clientId));
+  if (register && wasRegistered) return res.json({ message: 'Already registered' });
+  if (!register && !wasRegistered) return res.json({ message: 'Not registered' });
+  res.json({ eventId: prior._id, clientId });
 }
 
 router.put('/register', requireAuth, editor, route(async (req, res) => changeAttendance(req, res, true)));
