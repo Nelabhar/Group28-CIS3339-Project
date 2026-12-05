@@ -4,10 +4,10 @@ node_modules
 package-lock.json
 
 
-# local env file
-# .env
-# .env.local
-# .env.*.local
+# local env file (holds the MongoDB password - never commit it)
+.env
+.env.local
+.env.*.local
 
 # Log files
 npm-debug.log*
