@@ -4,22 +4,90 @@ The Data Platform API uses Node.js, Express, Mongoose, and MongoDB.
 
 ## Local setup
 
-From this directory, run `npm install` and use an existing ignored `.env`
-file or copy `.env.example` to `.env` and fill in the local values.
+Use Node.js 18 or newer, npm, and a running MongoDB server. For local
+development, start the MongoDB Community Server service and use
+`127.0.0.1:27017` with a dedicated project database.
+
+From the repository root in PowerShell:
+
+```powershell
+Set-Location .\CIS3339_Group28\backend
+npm.cmd install
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
+```
+
+For a fresh configuration, fill in `.env` using the table below. Generate
+the organization ID and signing secret locally. These PowerShell commands
+capture the generated values without printing them. If you use these
+session values instead of editing `.env`, initialize and start the API
+from the same terminal.
+
+```powershell
+$env:ORG_ID = node -p "require('node:crypto').randomBytes(12).toString('hex')"
+$env:JWT_SECRET = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+```
+
+Generate these values once for a fresh setup and keep the same organization
+ID for later starts and reruns. For later terminals, set the same values in
+the ignored local `.env` or provide them through the host's environment.
 
 | Variable | Purpose |
 | --- | --- |
-| `MONGO_URL` | MongoDB connection string, including the database name. For Phase 0, use `mongodb://127.0.0.1:27017/cis3339_group28`. |
+| `MONGO_URL` | Required MongoDB connection string with an explicit application database. For local development use `mongodb://127.0.0.1:27017/cis3339_group28`. |
 | `PORT` | API port, defaulting to `3000`. |
-| `ORG_ID` | 24-character ObjectId for the organization served by this instance. Login looks up accounts in this organization. |
-| `JWT_SECRET` | Long, random signing secret. Keep it in local configuration and out of Git. |
+| `ORG_ID` | Required 24-character ObjectId for the organization served by this instance. Login looks up accounts in this organization. |
+| `JWT_SECRET` | Required signing secret. Use a long, random value and keep it in local configuration or the host environment. |
 | `CORS_ORIGIN` | The one permitted browser origin, including scheme and port and without a trailing slash. Defaults to `http://localhost:5173`. |
+| `ORG_NAME` | Optional name for a newly created organization. Existing names are preserved. |
+| `SEED_VIEWER_USERNAME`, `SEED_VIEWER_PASSWORD`, `SEED_EDITOR_USERNAME`, `SEED_EDITOR_PASSWORD` | Optional demo account overrides. Leave unset for the required grading accounts. |
 
-Run `npm run seed` if the local development database still needs sample data.
-Run `npm start` to start the API, or `npm run dev` for automatic restarts.
+Use a fresh, dedicated grading database for the documented demo credentials.
+A remote MongoDB URI in either standard or SRV format can also be used.
+Specify the database name in the URI and use an account authorized to
+create collections and indexes and to read and write project records.
+Provide real connection settings and signing secrets through the team's
+approved grading channel or through environment variables.
+
+```powershell
+npm.cmd run db:init
+npm.cmd start
+```
+
+`npm run dev` starts the backend with automatic restarts. With the default
+port, open `http://localhost:3000/health` to verify the API. For the existing
+frontend, set its local `VITE_ROOT_API=http://localhost:3000`, install its
+dependencies from the frontend directory, and run `npm run dev` there.
 If opening the frontend at `http://127.0.0.1:5173`, set `CORS_ORIGIN` to
 that exact origin and restart the API. A browser origin using `localhost`
 and one using `127.0.0.1` are distinct.
+
+### Repeatable initialization
+
+`npm run db:init` creates the five collections and an organization-and-username
+unique index for users that have an organization and username. It creates
+the configured organization, two bcrypt-hashed demo accounts
+(`user` / `user` as viewer and `admin` / `admin` as editor), three services,
+five clients, and four events with eight attendee references. These are
+demonstration accounts for a dedicated demo or grading database.
+
+Reruns preserve existing data and credentials. The initializer uses stable
+organization-scoped identifiers for new fixtures. It recognizes older
+fixtures by client email and service or event name in that organization,
+so a partially initialized database can fill in the missing records
+without editing the existing ones. Existing event dates, relationships, and
+edits are preserved. If multiple old records match one fixture, the
+initializer reports the ambiguity rather than choosing among them.
+Existing duplicate usernames within an organization must be resolved
+before the unique index can be created.
+
+If an existing demo account has a different role or password, initialization
+reports the conflict and exits nonzero after filling missing fixtures. It
+preserves the existing account. Use a fresh database for the standard
+grading logins in that case. The initializer reports created and existing
+records and returns nonzero on configuration or database errors.
+
+`npm run seed` remains a compatibility alias for `npm run db:init`. The
+old `--reset` option is rejected. The initializer has no deletion mode.
 
 ## S1 API contract
 
@@ -121,8 +189,9 @@ The S1 suite creates and drops a randomly named
 `cis3339_group28_s1_*` test database, uses two organization fixtures, and
 starts the Express app on an ephemeral loopback port. The B2 suite uses
 a separate randomly named `cis3339_group28_b2_*` database, and the B1 suite
-uses `cis3339_group28_b1_*`. None of the suites use `MONGO_URL` from the
-development environment.
+uses `cis3339_group28_b1_*`. The D1 suite uses `cis3339_group28_d1_*` and
+runs the real initializer against those disposable databases. None of
+the suites use `MONGO_URL` from the development environment.
 
 With the backend running on port 3000:
 
