@@ -193,6 +193,11 @@ uses `cis3339_group28_b1_*`. The D1 suite uses `cis3339_group28_d1_*` and
 runs the real initializer against those disposable databases. None of
 the suites use `MONGO_URL` from the development environment.
 
+The Phase 5 regression run at `b72db71` passed all 44 backend tests
+(13 S1, 13 B1, 10 B2, 8 D1). The
+[root setup guide](../../README.md#production-build-and-local-verification)
+records the separate production preview check against a real local backend.
+
 With the backend running on port 3000:
 
 ```powershell
